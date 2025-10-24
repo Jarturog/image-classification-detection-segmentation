@@ -1,0 +1,644 @@
+\documentclass[12pt]{article}
+\usepackage{graphicx}
+\usepackage[utf8]{inputenc}
+\usepackage[spanish]{babel}
+\addto\captionsspanish{\renewcommand{\tablename}{Tabla}}
+\usepackage{multirow}
+\usepackage{float} % Añadir al preámbulo para permitir la opción [H]
+\usepackage{listings}
+\usepackage{amsmath}
+\usepackage{subcaption}
+\usepackage{hyperref}
+\usepackage{xcolor} % Para manejar los colores
+
+% Configuración de los enlaces
+\hypersetup{
+    colorlinks=true,
+    linkcolor=black, % Color de los enlaces
+    urlcolor=blue,  % Color de los enlaces URL
+    pdftitle={Clasificación, Detección y Segmentación de Imágenes Usando Redes Neuronales},
+    pdfauthor={Juan Arturo Abaurrea Calafell, Marta González Juan}
+}
+
+\title{Clasificación, Detección y Segmentación de Imágenes Usando Redes Neuronales}
+\author{Juan Arturo Abaurrea Calafell \and Marta González Juan}
+\date{\today}
+
+\begin{document}
+
+\maketitle
+\thispagestyle{empty}
+\begin{figure}[H]
+    \centering
+    \begin{minipage}{0.2\linewidth} % Ajusta el tamaño según lo necesites
+        \centering
+        \includegraphics[width=\linewidth]{Logo-UIB.jpg}
+    \end{minipage}%
+    \begin{minipage}{0.2\linewidth} % Ajusta el tamaño según lo necesites
+        \centering
+        \includegraphics[width=\linewidth]{eps.png}
+    \end{minipage}
+\end{figure}
+\newpage % Esto asegura que el título esté en una página aparte
+
+\tableofcontents % Este comando genera el índice
+\newpage % Para comenzar el contenido del documento después del índice
+
+\section{Introducción}
+Para este proyecto utilizamos el dataset Caltech 101, que  contiene 101 clases diferentes de objetos, más una clase adicional llamada "Background" que incluye imágenes de objetos que no pertenecen a ninguna de las 101 clases específicas. Para llevar a cabo las tareas de clasificación, detección, segmentación y explicabilidad, usaremos solo las clases \texttt{ant} y \texttt{barrel}. 
+
+El proyecto consta de las siguientes fases:
+\begin{itemize}
+    \item Clasificación binaria utilizando modelos preentrenados y un modelo personalizado
+    \item Detección de objetos mediante bounding boxes
+    \item Segmentación semántica de los objetos
+    \item Análisis de explicabilidad de las predicciones de clasificación
+\end{itemize}
+
+\section{Metodología}
+
+\subsection{Análisis de los Datos}
+
+El dataset Caltech 101 cuenta con 42 muestras para la clase \texttt{ant} y 47 para la clase \texttt{barrel}. Las características principales del dataset reducido son:
+
+\begin{itemize} 
+    \item Imágenes RGB de dimensiones variables
+    \begin{itemize}
+        \item Las imágenes de los barriles tienen unas dimensiones aproximadas de 200x300
+        \item Las imágenes de las hormigas tienen unas dimensiones aproximadas de 300x200
+    \end{itemize}
+    \item Un único objeto centrado por imagen
+    \item Dataset prácticamente balanceado (47\% hormigas, 53\% barriles)
+\end{itemize}
+
+\subsection{Modelos Utilizados}
+
+\subsubsection{Clasificación}
+
+Se implementaron cinco modelos diferentes:
+
+\begin{itemize}
+    \item \textbf{ResNet50}: Modelo preentrenado con ImageNet, modificando la última capa fully connected para clasificación binaria
+    \item \textbf{VGG16}: Versión con Batch Normalization, preentrenada y adaptada para clasificación binaria
+    \item \textbf{Inception v3}: Modelo preentrenado adaptado, incluyendo la pérdida auxiliar característica de Inception
+    \item \textbf{ArMaNet}: Arquitectura CNN personalizada con las siguientes características:
+    \begin{itemize}
+        \item 4 bloques convolucionales (16, 32, 64, 128 filtros) cada una con:
+        \begin{itemize}
+            \item Batch Normalization
+            \item ReLu
+            \item MaxPooling 2x2
+            \item Dropout del 50\% de las neuronas
+        \end{itemize}
+        \item Dos capas \textit{fully connected} (1024 neuronas, 2 salidas)
+        \begin{itemize}
+            \item Primera capa FC seguida de ReLu y Dropout del 50\%
+        \end{itemize}
+        \item 28.412.546 parámetros \textbf{sin considerar el Dropout}
+    \end{itemize}
+    \item \textbf{BinaryArMaNet}: Variante con salida sigmoide única para clasificación binaria
+\end{itemize}
+
+\subsubsection{Detección}
+
+Para la detección de objetos se utilizaron:
+
+\begin{itemize}
+    \item \textbf{YOLOv8m} y \textbf{Mask R-CNN}: 
+    \begin{itemize}
+        \item Versión preentrenada en COCO
+        \item Versión fine-tuned en nuestro dataset
+        \item 20 épocas de entrenamiento
+    \end{itemize}
+\end{itemize}
+
+\subsubsection{Segmentación}
+
+Para la segmentación se utilizó Mask R-CNN con backbone ResNet50, aprovechando su capacidad dual de detección y segmentación.
+
+
+\subsection{Hiperparámetros y Entrenamiento}
+
+La división del dataset se realizó de la siguiente manera:
+\begin{itemize}
+    \item Training set: 70\% (62 imágenes)
+    \item Test set: 30\% (27 imágenes)
+\end{itemize}
+
+Los hiperparámetros comunes para el entrenamiento de todos los modelos fueron:
+\begin{itemize}
+    \item Learning rate: 0.001
+    \item Batch size: 12
+\end{itemize}
+
+Los \textit{batches} se obtienen iterando a través de un \textit{data loader} basado en un \textit{custom dataset}.
+
+\subsubsection{Clasificación}
+
+\begin{itemize}
+    \item Optimizador: Adam
+    \item Modelos preentrenados: 6 épocas
+    \item ArMaNet: 50 épocas
+\end{itemize}
+
+\subsubsection{Detección y Segmentación}
+
+\begin{itemize}
+    \item Optimizador para Mask R-CNN: SGD (\textit{Stochastic Gradient Descent})
+    \item Learning rate para Mask R-CNN: 0.001
+    \item YOLOv8m y Mask R-CNN: 20 épocas
+\end{itemize}
+
+\subsubsection{Tratamiento de datos}
+
+Para el preprocesamiento de las imágenes, se utilizaron diferentes transformaciones según el modelo:
+
+\begin{itemize}
+    \item ResNet50, VGG16: Redimensionado a 200x300 píxeles, normalización con media y desviación estándar de ImageNet
+    \item Inception v3: Redimensionado a 299x299 píxeles (requisito de arquitectura). Se usaron los valores de media y desviación estándar de ImageNet para normalizar sus datos
+    \item ArMaNet: Redimensionado a 200x300 píxeles. La normalización fue con una media y desviación estándar calculadas del dataset reducido
+    \item YOLO: Redimensionado a 192x288 píxeles (debido a que las dimensiones tienen que ser múltiplos de 32 por el diseño del modelo)
+\end{itemize}
+
+Para la mayoría de las imágenes se redimensionó a 200x300 porque es lo suficientemente similar a las dimensiones originales de las imágenes.
+
+\subsection{Métricas}
+
+Para evaluar el rendimiento de los modelos de clasificación se utilizaron:
+\begin{itemize}
+    \item Accuracy, Precision, Recall y F1-Score
+    \item Matrices de confusión
+    \item Tiempo medio de inferencia por muestra
+\end{itemize}
+
+\subsection{Explicabilidad}
+
+Se escogió SmoothGradCam++ debido a su capacidad para generar mapas de calor más suaves y detallados.
+
+\section{Experimentos}
+
+\subsection{Clasificación}
+
+Primero entrenaremos los clasificadores. ArMaNet destaca por la cantidad de configuraciones diferentes con las que se probó, que generó diferentes gráficos de su rendimiento:
+
+
+\begin{figure}[H]
+    \centering
+    \includegraphics[width=0.5\linewidth]{unstable_overfitting.png}
+    \caption{Entrenamiento de ArMaNet de 100 épocas con \textit{overfitting}}
+    \label{fig:enter-label}
+\end{figure}
+
+\begin{figure}[H]
+    \centering
+    \includegraphics[width=0.5\linewidth]{stable_overfitting.png}
+    \caption{Entrenamiento de ArMaNet con un \textit{learning rate} menor de 100 épocas con \textit{overfitting}}
+    \label{fig:enter-label}
+\end{figure}
+
+Se puede observar que entre 40 y 60 épocas parece ser el rango en el que se suele estabilizar, y que a partir de ahí solamente incrementan las métricas de los datos con los que fue entrenado, llegando así a hacer \textit{overfitting}.
+
+Los pesos finales fueron elegidos de varios entrenamientos en base al mejor rendimiento de todas las métricas.
+
+\subsection{Detección}
+
+Para la detección, usaremos YOLO y Mask R-CNN, tanto sus versiones preentrenadas sin modificar como las \textit{fine-tuned}. Compararemos el rendimiento de cada modelo de forma visual con imágenes específicas. Serán 6, de las cuales 3 serán de \texttt{ant} y 3 de \texttt{barrel}:
+
+\begin{figure}[H]
+    \centering
+    % Primera fila
+    \begin{subfigure}[b]{0.4\linewidth}
+        \centering
+        \includegraphics[width=\linewidth]{ant1.jpg}
+        \caption{\texttt{ant 1}}
+        \label{fig:ant1}
+    \end{subfigure}
+    \hfill
+    \begin{subfigure}[b]{0.25\linewidth}
+        \centering
+        \includegraphics[width=\linewidth]{barrel1.jpg}
+        \caption{\texttt{barrel 1}}
+        \label{fig:barrel1}
+    \end{subfigure}
+    
+    % Segunda fila
+    \begin{subfigure}[b]{0.45\linewidth}
+        \centering
+        \includegraphics[width=\linewidth]{ant2.jpg}
+        \caption{\texttt{ant 2}}
+        \label{fig:ant2}
+    \end{subfigure}
+    \hfill
+    \begin{subfigure}[b]{0.25\linewidth}
+        \centering
+        \includegraphics[width=\linewidth]{barrel2.jpg}
+        \caption{\texttt{barrel 2}}
+        \label{fig:barrel2}
+    \end{subfigure}
+    
+    % Tercera fila
+    \begin{subfigure}[b]{0.3\linewidth}
+        \centering
+        \includegraphics[width=\linewidth]{ant3.jpg}
+        \caption{\texttt{ant 3}}
+        \label{fig:ant3}
+    \end{subfigure}
+    \hfill
+    \begin{subfigure}[b]{0.225\linewidth}
+        \centering
+        \includegraphics[width=\linewidth]{barrel3.jpg}
+        \caption{\texttt{barrel 3}}
+        \label{fig:barrel3}
+    \end{subfigure}
+    
+    \caption{Comparación entre imágenes de \texttt{ant} y \texttt{barrel}.}
+    \label{fig:ant_and_barrel}
+\end{figure}
+
+\subsection{Segmentación}
+
+Se segmentará con el modelo Mask R-CNN preentrenado y el \textit{fine-tuned} para luego comparar los resultados entre ellos visualmente.
+
+\subsection{Explicabilidad}
+
+Se intentará explicar ArMaNet y ResNet50 con SmoothGradCam++.
+
+\section{Resultados}
+
+\subsection{Clasificación}
+
+La Tabla 1 muestra los resultados comparativos de todos los modelos de clasificación:
+
+\begin{table}[H]
+\makebox[\textwidth][c]{
+\begin{minipage}{1.2\textwidth}
+\centering
+\caption{Comparación de Métricas entre Modelos}
+\begin{tabular}{|l|c|c|c|c|c|c|}
+\hline
+\textbf{Modelo} & \textbf{Dataset} & \textbf{Accuracy} & \textbf{Precision} & \textbf{Recall} & \textbf{F1 Score} & \textbf{Tiempo (ms)} \\
+\hline
+\multirow{2}{*}{ResNet} & Test & 1.00 & 1.00 & 1.00 & 1.00 & 63.2 \\
+& Train + Test & 1.00 & 1.00 & 1.00 & 1.00 & 79.1 \\
+\hline
+\multirow{2}{*}{VGG} & Test & 1.00 & 1.00 & 1.00 & 1.00 & 121.3 \\
+& Train + Test & 1.00 & 1.00 & 1.00 & 1.00 & 157.7 \\
+\hline
+\multirow{2}{*}{Inception3} & Test & 1.00 & 1.00 & 1.00 & 1.00 & 58.1 \\
+& Train + Test & 1.00 & 1.00 & 1.00 & 1.00 & 61.9 \\
+\hline
+\multirow{2}{*}{ArMaNet} & Test & 0.89 & 0.81 & 1.00 & 0.89 & 7.9 \\
+& Train + Test & 0.86 & 0.79 & 1.00 & 0.88 & 8.3 \\
+\hline
+\multirow{2}{*}{BinaryArMaNet} & Test & 0.89 & 0.81 & 1.00 & 0.90 & 7.5 \\
+& Train + Test & 0.95 & 0.92 & 1.00 & 0.96 & 7.6 \\
+\hline
+\end{tabular}
+\end{minipage}
+}
+\end{table}
+
+\begin{figure}[H]
+    \centering
+    \includegraphics[width=0.8\linewidth]{cf_armanet.jpg}
+    \caption{Matriz de confusión para ArMaNet multiclase}
+    \label{fig:enter-label}
+\end{figure}
+
+\begin{figure}[H]
+    \centering
+    \includegraphics[width=0.8\linewidth]{cf_binaryArmanet.jpg}
+    \caption{Matriz de confusión para ArMaNet binario}
+    \label{fig:enter-label}
+\end{figure}
+
+Observaciones destacables:
+
+\begin{itemize}
+    \item Los modelos preentrenados (ResNet50, VGG16, Inception3) alcanzaron un rendimiento perfecto, lo que sugiere que la transferencia de aprendizaje es muy efectiva para este problema relativamente simple. Esto también se puede atribuir a la efectividad inherente de estos modelos altamente profundos.
+    
+    \item ArMaNet, aunque con menor rendimiento, mostró resultados prometedores:
+    \begin{itemize}
+        \item Recall perfecto (1.0), indicando que detecta todas las instancias positivas
+        \item Precision más baja ($\sim$0.81), sugiriendo algunos falsos positivos
+        \item Tiempo de inferencia significativamente menor que los modelos preentrenados probablemente debido a su simple arquitectura
+    \end{itemize}
+    
+     La versión binaria de ArMaNet mostró mejor rendimiento en el conjunto completo, sugiriendo que la salida sigmoide única puede ser más adecuada para esta tarea binaria.
+\end{itemize}
+
+\subsection{Detección}
+Los resultados de detección mostraron patrones interesantes:
+
+\begin{figure}[H]
+    \centering
+    \begin{subfigure}{0.45\linewidth}
+        \centering
+        \includegraphics[width=\linewidth]{ant1.png}
+        \caption{Detección de \texttt{ant}}
+        \label{fig:ant-detection}
+    \end{subfigure}
+    \hfill
+    \begin{subfigure}{0.45\linewidth}
+        \centering
+        \includegraphics[width=\linewidth]{barrel1.png}
+        \caption{Detección de \texttt{barrel}}
+        \label{fig:barrel-detection}
+    \end{subfigure}
+    \caption{Comparación de detección de \texttt{ant} y \texttt{barrel} con YOLO y Mask R-CNN}
+    \label{fig:comparison}
+\end{figure}
+
+
+\begin{itemize}
+    \item \textbf{YOLO preentrenado}:
+    \begin{itemize}
+        \item En la figura \ref{fig:comparison} (a) no detectó ningún objeto
+        \item En la figura \ref{fig:comparison} (b) detectó el objeto pero lo clasificó como \textit{vase}, lo cual es de esperar dado que YOLO no fue entrenado con hormigas y barriles
+    \end{itemize}
+    
+    \item \textbf{YOLO fine-tuned}:
+    \begin{itemize}
+        \item Mejora significativamente en la detección y clasificación correcta del objeto
+        \item La bounding box es más amplia
+        \item Mayor confianza en las predicciones, alrededor del 100%
+    \end{itemize}
+    
+    \item \textbf{Mask R-CNN}:
+    \begin{itemize}
+        \item Hay veces que no detecta los objetos o los detecta en lugares erróneos (véase el apéndice para más ejemplos)
+        \item Clasificación de los objetos errónea debido a que no fue entrenado con hormigas y barriles
+    \end{itemize}
+    \item \textbf{Mask R-CNN fine-tuned}:
+    \begin{itemize}
+        \item Rendimiento mucho peor
+        \item La mayoría de veces no detecta ni un objeto
+    \end{itemize}
+\end{itemize}
+
+\subsection{Segmentación}
+
+Mask R-CNN demostró capacidades robustas de segmentación:
+
+\begin{figure}[H]
+    \centering
+    \begin{subfigure}{0.45\linewidth}
+        \centering
+        \includegraphics[width=\linewidth]{antmask.png}
+        \caption{Segmentación de \texttt{ant}}
+        \label{fig:ant-mask}
+    \end{subfigure}
+    \hfill
+    \begin{subfigure}{0.45\linewidth}
+        \centering
+        \includegraphics[width=\linewidth]{barrel1mask.png}
+        \caption{Segmentación de \texttt{barrel}}
+        \label{fig:barrel-mask}
+    \end{subfigure}
+    \caption{Comparación de segmentación de \texttt{ant} y \texttt{barrel} con Mask R-CNN}
+    \label{fig:comparisonmask}
+\end{figure}
+
+Sin embargo, el modelo \textit{fine-tuned} deja mucho que desear, ya que no segmenta nada.
+
+\subsection{Explicabilidad}
+
+El análisis con SmoothGradCAM++ reveló:
+
+\begin{figure}[H]
+    \centering
+    \begin{subfigure}{0.45\linewidth}
+        \centering
+        \includegraphics[width=\linewidth]{antexplain.png}
+        \caption{Explicabilidad con \texttt{ant}}
+        \label{fig:ant-explain}
+    \end{subfigure}
+    \hfill
+    \begin{subfigure}{0.45\linewidth}
+        \centering
+        \includegraphics[width=\linewidth]{barrelexplain.png}
+        \caption{Explicabilidad con \texttt{barrel}}
+        \label{fig:barrel-explain}
+    \end{subfigure}
+    \caption{Comparación de la explicabilidad de \texttt{ant} y \texttt{barrel} con ResNet y ArMaNet}
+    \label{fig:comparisonexplain}
+\end{figure}
+
+La figura \ref{fig:comparisonexplain} nos dio las siguientes sugerencias:
+
+\begin{itemize}
+    \item \textbf{ResNet50}: 
+    \begin{itemize}
+        \item Atención a características distintivas de la hormiga
+        \item Atención destacada en la parte superior derecha del barril
+    \end{itemize}
+    
+    \item \textbf{ArMaNet}:
+    \begin{itemize}
+        \item Atención supuestamente nula en la hormiga
+        \item Mayor énfasis en la forma externa del barril
+    \end{itemize}
+\end{itemize}
+
+\section{Discusión}
+
+Durante el desarrollo de los experimentos, se exploraron diversas configuraciones de hiperparámetros y técnicas de preprocesamiento antes de llegar a las decisiones finales. Estos aspectos no se mencionan previamente, ya que fueron definidos antes de realizar los experimentos necesarios para obtener las métricas de los clasificadores y comparar los modelos de detección y/o segmentación utilizando las seis imágenes mencionadas.
+
+\subsection{Aumento de Datos}
+
+Se hizo una comprobación inicial para verificar si al añadir \textit{data augmentation} aumentaría el rendimiento de ArMaNet. El aumento de datos consistía en transformaciones básicas:
+
+\begin{itemize}
+    \item \textit{Random horizontal flip}
+    \item \textit{Random 15 degrees rotation}
+\end{itemize}
+
+Sin embargo, se observó que dicho añadido solamente empeoraba el rendimiento del modelo. Pensamos que esto se puede deber a que las imágenes creadas al no formar parte del dominio no ayudaban al modelo a predecir correctamente.
+
+\subsection{Tamaño del Batch}
+
+Se probaron tres tamaños de \textit{batch} (16, 12 y 8) para evaluar su influencia en la estabilidad del entrenamiento, ya que ArMaNet fluctúa más de lo deseado. Un \textit{batch size} de 16 volvía el entrenamiento más estable, pero el modelo no terminaba de rendir tan bien como con un número menor. Un valor de 8 producía demasiada fluctuación, por lo que se terminó decidiendo en 12.
+
+\subsection{Tasa de Aprendizaje}
+
+De igual manera con el tamaño de \textit{batch}, se intentó modificar la tasa de aprendizaje para reducir la fluctuación. Al principio se probó con 0.01, pero se redució x10 ya que era demasiado inestable.
+
+\subsection{Redimensionamiento}
+
+Se eligió unas dimensiones estándares para la mayoría de modelos de 200x300 porque es lo que más o menos sigue todo el dataset de Caltech 101, pero en nuestro dataset reducido una clase seguía las dimensiones inversas. Un pensamiento interesante sería redimensionar todas a 250x250 para no distorsionar más a una clase que a otra.
+
+\subsection{Métricas de detección y segmentación}
+
+Se omitió la comparación de los modelos con IoU (\textit{Intersection over Union}), mAP (\textit{mean Average Precision}) y Dice Coefficient porque no se veía necesario. Además de que en el enunciado no se indicaba la necesidad de ser tan riguroso. Sin embargo, serían una buena adición si se fuesen a implementar.
+
+\subsection{\textit{Fine-tuned} Mask R-CNN}
+
+El entrenamiento del modelo Mask R-CNN en vez de mejorar su rendimiento lo empeoró drásticamente. Esto sugiere que hubo alguna parte del entrenamiento que no se hizo correctamente, por lo que si se fuese a seguir el proyecto, esta parte sería una de las más importantes a tratar.
+
+\subsection{Sensibilidad}
+
+El \textit{recall} en todos los modelos fue del 100\% esto podría estar destacando una propiedad o relación que se ha dejado pasar por alto.
+
+\section{Conclusiones}
+
+Los experimentos realizados permiten extraer varias conclusiones importantes:
+
+\begin{itemize}
+    \item Los modelos preentrenados demuestran un rendimiento excepcional en la clasificación, sugiriendo que las características aprendidas de ImageNet son altamente transferibles a este problema específico.
+    
+    \item ArMaNet, aunque con menor rendimiento, ofrece una alternativa más ligera y rápida.
+    
+    \item El fine-tuning de YOLO mejora significativamente la detección de objetos específicos, superando al modelo preentrenado.
+
+    \item El fine-tuning de Mask R-CNN requiere más trabajo, puesto que definitivamente fue entrenado incorrectamente.
+    
+    \item Si se fuese a seguir desarrollando el trabajo, la adición de métricas para detección y segmentación de objetos debería ser una prioridad.
+\end{itemize}
+
+
+
+\section{Apéndice}
+
+Los pesos de los modelos entrenados están disponibles en un \href{https://drive.google.com/file/d/1gxhqh9-rH0joXl_ez0YQGDvYZqr83jC2/view?usp=sharing}{comprimido de Drive}.
+
+
+\begin{figure}[H]
+    \centering
+    \begin{minipage}{0.48\linewidth}
+        \centering
+        \includegraphics[width=\linewidth]{cf_resnet.jpg}
+        \caption{Matriz de confusión para Resnet}
+        \label{fig:enter-label}
+    \end{minipage}%
+    \hfill
+    \begin{minipage}{0.48\linewidth}
+        \centering
+        \includegraphics[width=\linewidth]{cf_vgg.jpg}
+        \caption{Matriz de confusión para VGG}
+        \label{fig:enter-label}
+    \end{minipage}
+\end{figure}
+
+\begin{figure}[H]
+    \centering
+    \begin{minipage}{0.48\linewidth}
+        \centering
+        \includegraphics[width=\linewidth]{cf_inception3.jpg}
+        \caption{Matriz de confusión para Inception3}
+        \label{fig:enter-label}
+    \end{minipage}%
+    \hfill
+    \begin{minipage}{0.48\linewidth}
+        \centering
+        \includegraphics[width=\linewidth]{500 epochs.png}
+        \caption{Entrenamiento de ArMaNet de 500 épocas con \textit{overfitting}}
+        \label{fig:enter-label}
+    \end{minipage}
+\end{figure}
+
+\begin{figure}[H]
+    \centering
+    \begin{minipage}{0.48\linewidth}
+        \centering
+        \includegraphics[width=\linewidth]{ant2.png}
+        \caption{Detección de objetos \texttt{ant 2}}
+        \label{fig:enter-label}
+    \end{minipage}%
+    \hfill
+    \begin{minipage}{0.48\linewidth}
+        \centering
+        \includegraphics[width=\linewidth]{ant3.png}
+        \caption{Detección de objetos \texttt{ant 3}}
+        \label{fig:enter-label}
+    \end{minipage}
+\end{figure}
+
+\begin{figure}[H]
+    \centering
+    \begin{minipage}{0.48\linewidth}
+        \centering
+        \includegraphics[width=\linewidth]{barrel2.png}
+        \caption{Detección de objetos \texttt{barrel 2}}
+        \label{fig:enter-label}
+    \end{minipage}%
+    \hfill
+    \begin{minipage}{0.48\linewidth}
+        \centering
+        \includegraphics[width=\linewidth]{barrel3.png}
+        \caption{Detección de objetos \texttt{barrel 3}}
+        \label{fig:enter-label}
+    \end{minipage}
+\end{figure}
+
+\begin{figure}[H]
+    \centering
+    \begin{minipage}{0.48\linewidth}
+        \centering
+        \includegraphics[width=\linewidth]{ant2mask.png}
+        \caption{Segmentación \texttt{ant 3}}
+        \label{fig:enter-label}
+    \end{minipage}%
+    \hfill
+    \begin{minipage}{0.48\linewidth}
+        \centering
+        \includegraphics[width=\linewidth]{ant3mask.png}
+        \caption{Segmentación \texttt{ant 3}}
+        \label{fig:enter-label}
+    \end{minipage}
+\end{figure}
+
+\begin{figure}[H]
+    \centering
+    \begin{minipage}{0.48\linewidth}
+        \centering
+        \includegraphics[width=\linewidth]{barrel2mask.png}
+        \caption{Segmentación \texttt{barrel 2}}
+        \label{fig:enter-label}
+    \end{minipage}%
+    \hfill
+    \begin{minipage}{0.48\linewidth}
+        \centering
+        \includegraphics[width=\linewidth]{barrel3mask.png}
+        \caption{Segmentación \texttt{barrel 3}}
+        \label{fig:enter-label}
+    \end{minipage}
+\end{figure}
+
+\begin{figure}[H]
+    \centering
+    \begin{minipage}{0.48\linewidth}
+        \centering
+        \includegraphics[width=\linewidth]{ant2explain.png}
+        \caption{Explicabilidad \texttt{ant 2}}
+        \label{fig:enter-label}
+    \end{minipage}%
+    \hfill
+    \begin{minipage}{0.48\linewidth}
+        \centering
+        \includegraphics[width=\linewidth]{ant3explain.png}
+        \caption{Explicabilidad \texttt{ant 3}}
+        \label{fig:enter-label}
+    \end{minipage}
+\end{figure}
+
+\begin{figure}[H]
+    \centering
+    \begin{minipage}{0.48\linewidth}
+        \centering
+        \includegraphics[width=\linewidth]{barrel2explain.png}
+        \caption{Explicabilidad \texttt{barrel 2}}
+        \label{fig:enter-label}
+    \end{minipage}%
+    \hfill
+    \begin{minipage}{0.48\linewidth}
+        \centering
+        \includegraphics[width=\linewidth]{barrel3explain.png}
+        \caption{Explicabilidad \texttt{barrel 3}}
+        \label{fig:enter-label}
+    \end{minipage}
+\end{figure}
+
+
+
+
+\end{document}
